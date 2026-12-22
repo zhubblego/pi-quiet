@@ -1,8 +1,8 @@
 {
 	"name": "@zhubblego/pi-quiet",
-	"version": "0.0.3",
+	"version": "0.0.4",
 	"type": "module",
-	"description": "pi coding agent 扩展：/pq 勾选隐藏/显示当前对话里的工具调用与思考块（纯显示层过滤）",
+	"description": "pi coding agent 扩展：/pq 二级菜单按消息类型隐藏/显示对话里的提问、思考、工具调用与结果、过程、回答、压缩、上下文（display-only transcript filter；hide thinking block, tool calls and results, answers, compaction and context in the TUI）",
 	"license": "MIT",
 	"repository": {
 		"type": "git",
@@ -19,7 +19,10 @@
 		"tui",
 		"transcript",
 		"visibility",
-		"quiet"
+		"quiet",
+		"hide-thinking",
+		"hide-tool-calls",
+		"display-filter"
 	],
 	"engines": {
 		"node": ">=22.19"

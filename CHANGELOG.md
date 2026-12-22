@@ -1,3 +1,7 @@
+## [0.0.4] - 2026-12-22
+
+- `description` 与 `keywords` 补英文关键词，方便英文词搜到（hide thinking block / tool calls / display filter）
+
 ## [0.0.3] - 2026-12-17
 
 - `/pq` 面板升级为二级菜单，分类照 pi-chat-helper：提问、思考、工具调用与结果、过程、回答、压缩、上下文
