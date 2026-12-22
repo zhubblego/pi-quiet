@@ -12,9 +12,12 @@
  *   - 工具行：把 ToolExecutionComponent 从 chatContainer.children 摘掉并记录前后邻居，恢复时按原位置插回。
  *   - 每帧在一个空 widget 的 render 里扫描 chatContainer，兜住流式新增和 transcript 重建（不依赖事件顺序）。
  */
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import {
 	AssistantMessageComponent,
 	ToolExecutionComponent,
+	getAgentDir,
 	type ExtensionAPI,
 	type ExtensionContext,
 	type ExtensionUIContext,
@@ -28,6 +31,29 @@ import {
 	truncateToWidth,
 	visibleWidth,
 } from "@earendil-works/pi-tui";
+
+interface SavedPrefs {
+	showTools: boolean;
+	showThinking: boolean;
+}
+
+/** 偏好文件：跟随 pi 的 agent 目录（PI_CODING_AGENT_DIR 可覆盖）。 */
+function prefsFile(): string {
+	return join(getAgentDir(), "pi-quiet.json");
+}
+
+/** 读取 /pq 上次的勾选；文件不存在或损坏时返回 undefined，由 hideThinkingBlock 设置兜底。 */
+function readPrefs(): SavedPrefs | undefined {
+	try {
+		const data = JSON.parse(readFileSync(prefsFile(), "utf8")) as Partial<SavedPrefs>;
+		if (typeof data.showTools === "boolean" && typeof data.showThinking === "boolean") {
+			return { showTools: data.showTools, showThinking: data.showThinking };
+		}
+	} catch {
+		// 首次运行没有文件
+	}
+	return undefined;
+}
 
 interface HiddenToolRecord {
 	component: ToolExecutionComponent;
@@ -151,8 +177,20 @@ export class TranscriptVisibility {
 		if (changed) this.requestRender();
 	}
 
+	/** 落盘当前勾选：切会话（扩展会重载）和重启后沿用这次的选择。 */
+	private persist(ctx: ExtensionContext): void {
+		try {
+			mkdirSync(dirname(prefsFile()), { recursive: true });
+			const prefs: SavedPrefs = { showTools: this.showTools, showThinking: this.showThinking };
+			writeFileSync(prefsFile(), `${JSON.stringify(prefs, null, 2)}\n`, "utf8");
+		} catch {
+			ctx.ui.notify("pi-quiet：写入显示设置失败", "warning");
+		}
+	}
+
 	setToolsVisible(ctx: ExtensionContext, visible: boolean): void {
 		this.showTools = visible;
+		this.persist(ctx);
 		if (!this.tui || !getChatContainer(this.tui)) {
 			ctx.ui.notify("pi-quiet：未找到对话容器（pi 内部结构可能已变化）", "warning");
 			return;
@@ -163,6 +201,7 @@ export class TranscriptVisibility {
 
 	setThinkingVisible(ctx: ExtensionContext, visible: boolean): void {
 		this.showThinking = visible;
+		this.persist(ctx);
 		ctx.ui.setHiddenThinkingLabel(visible ? undefined : "");
 		const chat = this.tui ? getChatContainer(this.tui) : undefined;
 		if (chat) {
@@ -276,7 +315,13 @@ export default function piQuietExtension(pi: ExtensionAPI) {
 		state.setUi(ctx.ui);
 		if (!initialized) {
 			initialized = true;
-			state.init(pi.getSettings());
+			const saved = readPrefs();
+			if (saved) {
+				state.showTools = saved.showTools;
+				state.showThinking = saved.showThinking;
+			} else {
+				state.init(pi.getSettings());
+			}
 		}
 		ctx.ui.setWidget("pi-quiet", (widgetTui) => {
 			state.attach(widgetTui);

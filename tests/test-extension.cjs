@@ -1,6 +1,12 @@
 // pi-quiet 扩展测试：原生 TS 加载 index.ts + 假 TUI/组件树，验证 /pq 面板与显示层过滤
+const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+
+// 测试不碰真实 ~/.pi/agent：把偏好文件指到临时目录
+const tmpAgentDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-quiet-test-"));
+process.env.PI_CODING_AGENT_DIR = tmpAgentDir;
 
 let failed = 0;
 const check = (label, cond, extra = "") => {
@@ -174,6 +180,11 @@ async function main() {
 	check("已有 assistant 组件重新隐藏", a1Hide.at(-1) === true && a2Hide.at(-1) === true && a3Hide.at(-1) === true);
 	check("面板显示思考未勾选", panel.render(40)[2].includes("[ ] 思考块"));
 
+	// 9.1 持久化：每次切换后写入偏好文件
+	const prefsPath = path.join(tmpAgentDir, "pi-quiet.json");
+	const savedPrefs = JSON.parse(fs.readFileSync(prefsPath, "utf8"));
+	check("切换后写入偏好文件", savedPrefs.showTools === true && savedPrefs.showThinking === false, JSON.stringify(savedPrefs));
+
 	// 10. Esc 关闭面板
 	panel.handleInput("\x1b");
 	check("Esc 调用 done(undefined)", ui.doneCalls.length === 1 && ui.doneCalls[0] === undefined);
@@ -196,6 +207,51 @@ async function main() {
 	// 13. getChatContainer：结构不符返回 undefined
 	check("getChatContainer 空结构返回 undefined", mod.getChatContainer({ children: [] }) === undefined);
 	check("getChatContainer 命中 chatContainer", mod.getChatContainer(fakeTui) === chat);
+
+	// 14. 新会话实例按文件恢复：showTools=false 时开头就摘掉工具行，showThinking=true 覆盖 hideThinkingBlock=true
+	fs.writeFileSync(prefsPath, JSON.stringify({ showTools: false, showThinking: true }));
+	const a4Hide = [];
+	const a4 = assistant(a4Hide);
+	const t5 = tool(expanded);
+	const chat2 = new Container();
+	chat2.addChild(a4);
+	chat2.addChild(t5);
+	const doc2 = new Container();
+	doc2.addChild(new Container());
+	doc2.addChild(new Container());
+	doc2.addChild(chat2);
+	const fakeTui2 = { children: [doc2], requestRender() {} };
+	const ui2 = {
+		labels: [],
+		notifications: [],
+		widgets: new Map(),
+		setHiddenThinkingLabel(label) {
+			this.labels.push(label);
+		},
+		getToolsExpanded: () => false,
+		notify(message, type) {
+			this.notifications.push({ message, type });
+		},
+		setWidget(key, content) {
+			this.widgets.set(key, typeof content === "function" ? content(fakeTui2, fakeTheme) : content);
+		},
+		custom() {},
+	};
+	const events2 = new Map();
+	mod.default({
+		on(event, handler) {
+			const list = events2.get(event) ?? [];
+			list.push(handler);
+			events2.set(event, list);
+		},
+		registerCommand() {},
+		getSettings() {
+			return { hideThinkingBlock: true };
+		},
+	});
+	await events2.get("session_start")[0]({ type: "session_start" }, { mode: "tui", ui: ui2 });
+	check("新会话恢复工具隐藏（保留 assistant，摘掉工具行）", chat2.children.length === 1 && chat2.children[0] === a4);
+	check("新会话恢复思考显示（覆盖 hideThinkingBlock）", ui2.labels.at(-1) === undefined && a4Hide.at(-1) === false);
 
 	if (failed > 0) {
 		console.error(`\n${failed} 项失败`);
