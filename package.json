@@ -1,6 +1,6 @@
 {
 	"name": "@zhubblego/pi-quiet",
-	"version": "0.0.2",
+	"version": "0.0.3",
 	"type": "module",
 	"description": "pi coding agent 扩展：/pq 勾选隐藏/显示当前对话里的工具调用与思考块（纯显示层过滤）",
 	"license": "MIT",
